@@ -2,6 +2,7 @@ package com.fixai.storage;
 
 import com.fixai.exception.BadRequestException;
 import com.fixai.exception.FileStorageException;
+import com.fixai.exception.ResourceNotFoundException;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -105,6 +106,44 @@ public class FileStorageService {
             Files.deleteIfExists(filePath);
         } catch (IOException e) {
             log.error("Could not delete file at URL: {}", fileUrl, e);
+        }
+    }
+
+    public String storeBytes(byte[] bytes, String fileName, String subDir) {
+        try {
+            Path targetDir = StringUtils.hasText(subDir) ? this.rootLocation.resolve(subDir) : this.rootLocation;
+            Files.createDirectories(targetDir);
+
+            String targetFileName = UUID.randomUUID().toString() + "_" + StringUtils.cleanPath(fileName);
+            Path destinationFile = targetDir.resolve(targetFileName).normalize();
+
+            Files.write(destinationFile, bytes);
+
+            if (StringUtils.hasText(subDir)) {
+                return "/uploads/" + subDir + "/" + targetFileName;
+            }
+            return "/uploads/" + targetFileName;
+        } catch (IOException e) {
+            throw new FileStorageException("Failed to store generated PDF report " + fileName, e);
+        }
+    }
+
+    public byte[] loadFileAsBytes(String fileUrl) {
+        if (!StringUtils.hasText(fileUrl)) {
+            throw new BadRequestException("File URL cannot be empty");
+        }
+
+        String relativePath = fileUrl.startsWith("/uploads/") ? fileUrl.substring("/uploads/".length()) : fileUrl;
+        Path filePath = this.rootLocation.resolve(relativePath).normalize();
+
+        if (!Files.exists(filePath)) {
+            throw new ResourceNotFoundException("File not found at path: " + relativePath);
+        }
+
+        try {
+            return Files.readAllBytes(filePath);
+        } catch (IOException e) {
+            throw new FileStorageException("Could not read file at URL: " + fileUrl, e);
         }
     }
 
